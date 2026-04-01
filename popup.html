@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paper to Chat</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+  :root {
+    --bg: #1a1a2e;
+    --surface: #222240;
+    --surface-hover: #2a2a50;
+    --border: #3a3a5c;
+    --text: #e8e8f0;
+    --text-muted: #9898b0;
+    --accent: #6c8aff;
+    --accent-hover: #8aa2ff;
+    --success: #4ecdc4;
+    --error: #ff6b6b;
+    --warning: #ffd93d;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 380px;
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* Header */
+  .header {
+    background: linear-gradient(135deg, #2a2a50 0%, #1a1a3e 100%);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  .header h1 span { color: var(--accent); }
+  .settings-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.15s;
+  }
+  .settings-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Views */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Main View */
+  .paper-info {
+    padding: 14px 16px;
+  }
+  .paper-title {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+  .paper-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .meta-row {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .meta-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 58px;
+    flex-shrink: 0;
+  }
+  .meta-value {
+    font-size: 12px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .abstract-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    max-height: 120px;
+    overflow-y: auto;
+    margin-bottom: 12px;
+  }
+
+  .actions {
+    padding: 0 16px 14px;
+  }
+  .share-btn {
+    width: 100%;
+    padding: 10px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+    font-family: inherit;
+  }
+  .share-btn:hover { background: var(--accent-hover); }
+  .share-btn:disabled {
+    background: var(--border);
+    cursor: not-allowed;
+  }
+
+  .status-msg {
+    text-align: center;
+    margin-top: 8px;
+    font-size: 12px;
+    min-height: 18px;
+  }
+  .status-msg.success { color: var(--success); }
+  .status-msg.error { color: var(--error); }
+  .status-msg.loading { color: var(--warning); }
+
+  .no-paper {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--text-muted);
+  }
+  .no-paper p { margin-bottom: 4px; }
+
+  /* Settings View */
+  .settings-view {
+    padding: 14px 16px;
+  }
+  .settings-view h2 {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+  .field {
+    margin-bottom: 12px;
+  }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .field input {
+    width: 100%;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .field input::placeholder { color: #666680; }
+  .field .hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+  .field .hint a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .btn-secondary {
+    flex: 1;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .btn-secondary:hover { border-color: var(--accent); }
+  .btn-primary {
+    flex: 1;
+    padding: 8px;
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  /* Toggle */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .toggle-row label { margin-bottom: 0; }
+  .toggle {
+    position: relative;
+    width: 36px;
+    height: 20px;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle .slider {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 20px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .toggle .slider::before {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 2px;
+    top: 2px;
+    background: #fff;
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+  .toggle input:checked + .slider { background: var(--accent); }
+  .toggle input:checked + .slider::before { transform: translateX(16px); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📄 Paper <span>to Chat</span></h1>
+  <button class="settings-btn" id="toggleSettings">⚙ 設定</button>
+</div>
+
+<!-- Main View -->
+<div id="mainView" class="view active">
+  <div id="paperFound">
+    <div class="paper-info">
+      <div class="paper-title" id="paperTitle"></div>
+      <div class="paper-meta">
+        <div class="meta-row">
+          <span class="meta-label">著者</span>
+          <span class="meta-value" id="paperAuthors"></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">ジャーナル</span>
+          <span class="meta-value" id="paperJournal"></span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">DOI</span>
+          <span class="meta-value" id="paperDOI"></span>
+        </div>
+      </div>
+      <div class="abstract-box" id="paperAbstract"></div>
+      <div class="status-msg" id="fulltextStatus" style="display:none; margin-bottom:10px; font-size:12px;"></div>
+    </div>
+    <div class="actions">
+      <button class="share-btn" id="shareBtn">💬 投稿する</button>
+      <div class="status-msg" id="statusMsg"></div>
+    </div>
+  </div>
+  <div id="noPaper" class="no-paper" style="display:none;">
+    <p>📭 論文情報が見つかりません</p>
+    <p style="font-size:11px;">ジャーナルの論文ページで開いてください</p>
+  </div>
+</div>
+
+<!-- Settings View -->
+<div id="settingsView" class="view settings-view">
+  <h2>⚙ 設定</h2>
+
+  <div class="field">
+    <label>Webhook URL（Teams または Discord）</label>
+    <input type="url" id="webhookUrl" placeholder="https://discord.com/api/webhooks/... or https://...webhook.office.com/...">
+    <div class="hint">Discord: サーバー設定 → 連携サービス → ウェブフック<br>Teams: Power Automateでワークフローを作成（<a href="https://make.powerautomate.com" target="_blank">詳細</a>）</div>
+  </div>
+
+  <div class="toggle-row">
+    <label style="font-size:12px; color:var(--text-muted);">Gemini APIで解説を自動生成（無料）</label>
+    <label class="toggle">
+      <input type="checkbox" id="useClaude">
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="field" id="apiKeyField" style="display:none;">
+    <label>Gemini API Key</label>
+    <input type="password" id="claudeApiKey" placeholder="AIzaSy...">
+    <div class="hint">APIキーは <a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a> で無料取得できます</div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-secondary" id="cancelSettings">キャンセル</button>
+    <button class="btn-primary" id="saveSettings">保存</button>
+  </div>
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
