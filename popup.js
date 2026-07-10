@@ -135,7 +135,11 @@ $("shareBtn").addEventListener("click", async () => {
       btn.textContent = "💬 投稿する";
 
       if (response?.success) {
-        setStatus("✅ 投稿しました！", "success");
+        if (response.summaryError) {
+          setStatus(`⚠ 投稿しました（解説の生成に失敗：${response.summaryError}）`, "warn");
+        } else {
+          setStatus("✅ 投稿しました！", "success");
+        }
       } else {
         setStatus(`❌ ${response?.error || "投稿に失敗しました"}`, "error");
       }
