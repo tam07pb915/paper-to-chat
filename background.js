@@ -7,6 +7,18 @@
 let cachedModel = null;
 
 /**
+ * Map an HTTP status from the Gemini API to a short Japanese message a
+ * seminar student can act on.
+ */
+function geminiErrorMessage(status) {
+  if (status === 400) return "APIキーが正しくない可能性があります（400）";
+  if (status === 403) return "APIキーが無効か，権限がありません（403）";
+  if (status === 404) return "利用できるモデルが見つかりません（404）";
+  if (status === 429) return "無料枠の上限に達しました。少し待って再試行してください（429）";
+  return `Gemini APIエラー（HTTP ${status}）`;
+}
+
+/**
  * List model IDs callable with this API key that support text generation.
  */
 async function listModels(apiKey) {
@@ -15,7 +27,7 @@ async function listModels(apiKey) {
   );
   if (!res.ok) {
     console.error("Gemini ListModels error:", res.status, await res.text());
-    return [];
+    throw new Error(geminiErrorMessage(res.status));
   }
   const data = await res.json();
   return (data.models || [])
@@ -43,7 +55,7 @@ function rankModel(id) {
 async function pickModel(apiKey) {
   if (cachedModel) return cachedModel;
   const models = await listModels(apiKey);
-  if (models.length === 0) return "gemini-flash-lite-latest"; // 取得失敗時の保険
+  if (models.length === 0) throw new Error("このAPIキーで使えるモデルがありません");
   models.sort((a, b) => rankModel(b) - rankModel(a));
   cachedModel = models[0];
   console.log("Gemini model selected:", cachedModel);
@@ -100,13 +112,14 @@ ${metadata.fulltext}`
     console.error("Gemini API error:", res.status, model, await res.text());
     // キャッシュしたモデルが使えなくなっていた場合は次回選び直す。
     cachedModel = null;
-    return null;
+    throw new Error(geminiErrorMessage(res.status));
   }
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts
     ?.filter(p => p.text && !p.thought)
     ?.map(p => p.text)
     ?.join("") || null;
+  if (!text) throw new Error("解説が空で返ってきました");
   return text;
 }
 
@@ -244,10 +257,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const { metadata, webhookUrl, claudeApiKey: apiKey } = msg;
         const platform = detectPlatform(webhookUrl);
 
-        // Generate summary if API key is provided
+        // Generate summary if API key is provided. A summary failure must
+        // not block posting — fall back to the abstract but report why so
+        // the user isn't left guessing.
         let summary = null;
+        let summaryError = null;
         if (apiKey) {
-          summary = await generateSummary(metadata, apiKey);
+          try {
+            summary = await generateSummary(metadata, apiKey);
+          } catch (e) {
+            summaryError = e.message;
+          }
         }
 
         // Format and post
@@ -257,7 +277,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             : formatDiscord(metadata, summary);
 
         await postToWebhook(webhookUrl, payload);
-        sendResponse({ success: true });
+        sendResponse({ success: true, summaryError });
       } catch (err) {
         sendResponse({ success: false, error: err.message });
       }
