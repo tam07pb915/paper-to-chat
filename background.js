@@ -1,5 +1,55 @@
 // background.js — Handle webhook posting and optional Gemini API summarization
 
+// Gemini のモデルは頻繁に世代交代し，古いモデルは新規ユーザーには
+// 提供されなくなる（"no longer available to new users"）。モデル名を
+// 決め打ちすると鍵を作り直すたびに壊れるため，そのキーで実際に使える
+// モデルを ListModels API から取得して選ぶ。
+let cachedModel = null;
+
+/**
+ * List model IDs callable with this API key that support text generation.
+ */
+async function listModels(apiKey) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
+  );
+  if (!res.ok) {
+    console.error("Gemini ListModels error:", res.status, await res.text());
+    return [];
+  }
+  const data = await res.json();
+  return (data.models || [])
+    .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
+    .map((m) => m.name.replace(/^models\//, ""));
+}
+
+/**
+ * Score a model so free-tier-friendly Flash-Lite / Flash rank first and
+ * paid-only Pro or deprecated/experimental variants rank last.
+ */
+function rankModel(id) {
+  let score = 0;
+  if (id.includes("flash-lite")) score += 100; // 最安・無料枠
+  else if (id.includes("flash")) score += 80; // 無料枠
+  else if (id.includes("pro")) score += 20; // 通常は有料
+  if (/preview|exp/.test(id)) score -= 10; // 安定版を優先
+  if (/gemini-(1\.5|2\.0|2\.5)/.test(id)) score -= 5; // 新しい世代を優先
+  return score;
+}
+
+/**
+ * Pick the best available model for this key. Cached across calls.
+ */
+async function pickModel(apiKey) {
+  if (cachedModel) return cachedModel;
+  const models = await listModels(apiKey);
+  if (models.length === 0) return "gemini-flash-lite-latest"; // 取得失敗時の保険
+  models.sort((a, b) => rankModel(b) - rankModel(a));
+  cachedModel = models[0];
+  console.log("Gemini model selected:", cachedModel);
+  return cachedModel;
+}
+
 /**
  * Generate a short summary of the paper using Gemini API (free tier).
  * Returns null if API key is not set or on error.
@@ -27,8 +77,10 @@ ${metadata.fulltext}`
 年: ${metadata.year || "不明"}
 アブストラクト: ${metadata.abstract || "（なし）"}`;
 
+  const model = await pickModel(apiKey);
+
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -36,9 +88,8 @@ ${metadata.fulltext}`
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           maxOutputTokens: 4096,
-          // gemini-2.5-flash は思考モデル。思考を無効化しないと
-          // maxOutputTokens を思考トークンで使い切り，解説本文が
-          // 空で返ってくることがある。
+          // Flash 系は思考モデル。思考を無効化しないと maxOutputTokens を
+          // 思考トークンで使い切り，解説本文が空で返ってくることがある。
           thinkingConfig: { thinkingBudget: 0 },
         },
       }),
@@ -46,7 +97,9 @@ ${metadata.fulltext}`
   );
 
   if (!res.ok) {
-    console.error("Gemini API error:", res.status, await res.text());
+    console.error("Gemini API error:", res.status, model, await res.text());
+    // キャッシュしたモデルが使えなくなっていた場合は次回選び直す。
+    cachedModel = null;
     return null;
   }
   const data = await res.json();
