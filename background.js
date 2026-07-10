@@ -34,7 +34,13 @@ ${metadata.fulltext}`
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: 4096 },
+        generationConfig: {
+          maxOutputTokens: 4096,
+          // gemini-2.5-flash は思考モデル。思考を無効化しないと
+          // maxOutputTokens を思考トークンで使い切り，解説本文が
+          // 空で返ってくることがある。
+          thinkingConfig: { thinkingBudget: 0 },
+        },
       }),
     }
   );
